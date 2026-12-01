@@ -22,4 +22,7 @@
 @property (weak, nonatomic) IBOutlet UIBarButtonItem *upButton;
 #endif
 
+// Asks the main frame to start streaming from the other paired PC once the stream view closes
++ (void) requestHostSwitch;
+
 @end

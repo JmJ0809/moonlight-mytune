@@ -653,6 +653,13 @@
     [self returnToMainFrame];
 }
 
+- (void)hostSwitchRequested {
+    Log(LOG_I, @"Keyboard combo requested host switch");
+
+    [MainFrameViewController requestHostSwitch];
+    [self returnToMainFrame];
+}
+
 - (void)userInteractionBegan {
     // Disable hiding home bar when user is interacting.
     // iOS will force it to be shown anyway, but it will

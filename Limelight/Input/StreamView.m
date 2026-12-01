@@ -552,6 +552,15 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     if (@available(iOS 13.4, tvOS 13.4, *)) {
         for (UIPress* press in presses) {
+            // Ctrl+Alt+Shift+S switches the stream to the other paired PC
+            UIKeyModifierFlags hostSwitchModifiers = UIKeyModifierControl | UIKeyModifierAlternate | UIKeyModifierShift;
+            if (press.key != nil &&
+                press.key.keyCode == UIKeyboardHIDUsageKeyboardS &&
+                (press.key.modifierFlags & hostSwitchModifiers) == hostSwitchModifiers) {
+                [interactionDelegate hostSwitchRequested];
+                return;
+            }
+
             // For now, we'll treated it as handled if we handle at least one of the
             // UIPress events inside the set.
             if ([KeyboardSupport sendKeyEventForPress:press down:YES]) {

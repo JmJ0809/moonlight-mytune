@@ -249,6 +249,12 @@
             case UIKeyboardHIDUsageKeyboardRightAlt:
                 keyCode = 0xA5;
                 break;
+            case UIKeyboardHIDUsageKeyboardLANG1: // Korean Hangul/English toggle key
+                keyCode = 0x15; // VK_HANGUL
+                break;
+            case UIKeyboardHIDUsageKeyboardLANG2: // Korean Hanja key
+                keyCode = 0x19; // VK_HANJA
+                break;
             case 669: // This value corresponds to the "Globe" or "Language" key on most Apple branded iPad keyboards.
                 keyCode = 0x1B; // This value corresponds to "Escape", which is missing from most Apple branded iPad keyboards.
                 break;

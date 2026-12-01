@@ -58,6 +58,11 @@
 #endif
 }
 static NSMutableSet* hostList;
+static BOOL pendingHostSwitch;
+
++ (void) requestHostSwitch {
+    pendingHostSwitch = YES;
+}
 
 - (void)startPairing:(NSString *)PIN {
     // Needs to be synchronous to ensure the alert is shown before any potential
@@ -1075,6 +1080,51 @@ static NSMutableSet* hostList;
     }
 }
 
+-(void)handlePendingHostSwitch
+{
+    if (!pendingHostSwitch) {
+        return;
+    }
+    pendingHostSwitch = NO;
+
+    // Pick the other paired PC (this assumes two paired PCs)
+    TemporaryHost* targetHost = nil;
+    @synchronized(hostList) {
+        for (TemporaryHost* host in hostList) {
+            if (host != _selectedHost && host.pairState == PairStatePaired && host.state != StateOffline) {
+                targetHost = host;
+                break;
+            }
+        }
+    }
+    if (targetHost == nil) {
+        Log(LOG_W, @"No other paired PC to switch to");
+        return;
+    }
+
+    // Resume whatever is running there, otherwise start the app we were just streaming
+    TemporaryApp* targetApp = [self findRunningApp:targetHost];
+    if (targetApp == nil) {
+        for (TemporaryApp* app in targetHost.appList) {
+            if ([app.name isEqualToString:_streamConfig.appName]) {
+                targetApp = app;
+                break;
+            }
+        }
+    }
+    if (targetApp == nil) {
+        Log(LOG_W, @"%@ has no app named %@", targetHost.name, _streamConfig.appName);
+        return;
+    }
+
+    Log(LOG_I, @"Switching stream to %@ (%@)", targetHost.name, targetApp.name);
+    _selectedHost = targetHost;
+    [self updateTitle];
+    [self updateAppsForHost:targetHost];
+    [self prepareToStreamApp:targetApp];
+    [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+}
+
 -(void)handleReturnToForeground
 {
     _background = NO;
@@ -1109,6 +1159,9 @@ static NSMutableSet* hostList;
     
     // Check for a pending shortcut action when appearing
     [self handlePendingShortcutAction];
+    
+    // Continue a PC switch requested from the stream view
+    [self handlePendingHostSwitch];
     
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(handleReturnToForeground)
