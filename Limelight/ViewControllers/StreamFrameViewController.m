@@ -12,6 +12,7 @@
 #import "StreamManager.h"
 #import "ControllerSupport.h"
 #import "DataManager.h"
+#import "Utils.h"
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -36,6 +37,7 @@
     TemporarySettings *_settings;
     NSTimer *_inactivityTimer;
     NSTimer *_statsUpdateTimer;
+    NSTimer *_batteryTimer;
     UITapGestureRecognizer *_menuTapGestureRecognizer;
     UITapGestureRecognizer *_menuDoubleTapGestureRecognizer;
     UITapGestureRecognizer *_playPauseTapGestureRecognizer;
@@ -225,6 +227,8 @@
             [_inactivityTimer invalidate];
             _inactivityTimer = nil;
         }
+        [_batteryTimer invalidate];
+        _batteryTimer = nil;
         [[NSNotificationCenter defaultCenter] removeObserver:self];
     }
 }
@@ -312,6 +316,9 @@
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
     
+    [_batteryTimer invalidate];
+    _batteryTimer = nil;
+    
     [self.navigationController popToRootViewControllerAnimated:YES];
 }
 
@@ -386,8 +393,35 @@
                                                                      userInfo:nil
                                                                       repeats:YES];
         }
+        
+#if !TARGET_OS_TV
+        [UIDevice currentDevice].batteryMonitoringEnabled = YES;
+        [self sendBatteryStatus];
+        self->_batteryTimer = [NSTimer scheduledTimerWithTimeInterval:60.0f
+                                                               target:self
+                                                             selector:@selector(sendBatteryStatus)
+                                                             userInfo:nil
+                                                              repeats:YES];
+#endif
     });
 }
+
+#if !TARGET_OS_TV
+// Report the iPad battery to a small listener on the host PC (port 47950), which shows it in the tray
+- (void)sendBatteryStatus {
+    UIDevice* device = [UIDevice currentDevice];
+    if (device.batteryLevel < 0) {
+        return;
+    }
+    BOOL charging = device.batteryState == UIDeviceBatteryStateCharging || device.batteryState == UIDeviceBatteryStateFull;
+    NSString* hostPort = [Utils addressAndPortToAddressPortString:[Utils addressPortStringToAddress:self.streamConfig.host] port:47950];
+    NSString* urlString = [NSString stringWithFormat:@"http://%@/battery?level=%d&charging=%d",
+                           hostPort, (int)lroundf(device.batteryLevel * 100), charging ? 1 : 0];
+    NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]];
+    request.timeoutInterval = 5;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request] resume];
+}
+#endif
 
 - (void)connectionTerminated:(int)errorCode {
     Log(LOG_I, @"Connection terminated: %d", errorCode);
