@@ -124,12 +124,19 @@ static BOOL pendingHostSwitch;
 - (void)disableUpButton {
 #if !TARGET_OS_TV
     [self->_upButton setTitle:nil];
+    if (@available(iOS 16.0, *)) {
+        // Otherwise iOS 26 and later draw an empty button background
+        self->_upButton.hidden = YES;
+    }
 #endif
 }
 
 - (void)enableUpButton {
 #if !TARGET_OS_TV
     [self->_upButton setTitle:@"Select New Host"];
+    if (@available(iOS 16.0, *)) {
+        self->_upButton.hidden = NO;
+    }
 #endif
 }
 
