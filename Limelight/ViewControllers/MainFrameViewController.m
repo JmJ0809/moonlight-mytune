@@ -1144,8 +1144,13 @@ static BOOL pendingHostSwitch;
     }];
 }
 
-// Returns NO if an app is still running on the host. Must not be called on the main thread.
+// Returns YES only if the host confirmed that nothing is running. Must not be called on the main thread.
 - (BOOL)quitRunningAppOnHost:(TemporaryHost*)host {
+    if (host.activeAddress == nil) {
+        // Not reached since the app was launched
+        return NO;
+    }
+    
     HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
     
     [_discMan pauseDiscoveryForHost:host];
@@ -1157,18 +1162,14 @@ static BOOL pendingHostSwitch;
         serverInfoResp = [self fetchServerInfo:hMan];
     }
     
-    BOOL stillRunning;
+    BOOL confirmedIdle = NO;
     if ([serverInfoResp isStatusOk]) {
         [serverInfoResp populateHost:host];
-        stillRunning = [[serverInfoResp getStringTag:@"state"] hasSuffix:@"_SERVER_BUSY"];
-    }
-    else {
-        // Unreachable, so go by what we last knew
-        stillRunning = [self findRunningApp:host] != nil;
+        confirmedIdle = ![[serverInfoResp getStringTag:@"state"] hasSuffix:@"_SERVER_BUSY"];
     }
     
     [_discMan resumeDiscoveryForHost:host];
-    return !stillRunning;
+    return confirmedIdle;
 }
 
 - (ServerInfoResponse*)fetchServerInfo:(HttpManager*)hMan {
