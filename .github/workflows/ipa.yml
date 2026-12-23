@@ -27,9 +27,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Download iOS platform
-        run: xcodebuild -downloadPlatform iOS
-
       - name: Build Release (unsigned)
         run: >
           xcodebuild -project Moonlight.xcodeproj -scheme Moonlight -configuration Release
