@@ -23,4 +23,10 @@
 
 -(void)updatePreferredDisplayMode:(BOOL)streamActive;
 
+#if !TARGET_OS_TV
+// The connected external display, or nil if there is none
++ (UIScreen*)externalScreen;
++ (UIScreenMode*)modeForExternalScreen:(UIScreen*)screen;
+#endif
+
 @end

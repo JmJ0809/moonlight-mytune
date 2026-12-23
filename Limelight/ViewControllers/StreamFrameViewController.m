@@ -46,12 +46,15 @@
     UILabel *_tipLabel;
     UIActivityIndicatorView *_spinner;
     StreamView *_streamView;
+    UIView *_renderView;
     UIScrollView *_scrollView;
     BOOL _userIsInteracting;
     CGSize _keyboardSize;
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
+    UIWindow *_externalWindow;
+    UILabel *_externalLabel;
 #endif
 }
 
@@ -61,8 +64,76 @@
     
 #if !TARGET_OS_TV
     [[self revealViewController] setPrimaryViewController:self];
+    
+    [self updateExternalDisplay];
 #endif
 }
+
+#if !TARGET_OS_TV
++ (UIScreen*)externalScreen {
+    for (UIScreen* screen in [UIScreen screens]) {
+        if (screen != [UIScreen mainScreen]) {
+            return screen;
+        }
+    }
+    return nil;
+}
+
++ (UIScreenMode*)modeForExternalScreen:(UIScreen*)screen {
+    return screen.preferredMode != nil ? screen.preferredMode : screen.currentMode;
+}
+
+// Shows the video on the external display if there is one, otherwise on the iPad.
+// Only the video moves. The StreamView stays on the iPad to keep receiving input.
+- (void)updateExternalDisplay {
+    UIScreen* screen = [StreamFrameViewController externalScreen];
+    
+    if (screen == nil || screen == self.view.window.screen) {
+        _externalWindow.hidden = YES;
+        _externalWindow = nil;
+        _externalLabel.hidden = YES;
+        
+        _renderView.frame = _streamView.bounds;
+        [_streamView insertSubview:_renderView atIndex:0];
+    }
+    else {
+        if (_externalWindow.screen != screen) {
+            UIScreenMode* mode = [StreamFrameViewController modeForExternalScreen:screen];
+            if (mode != nil && screen.currentMode != mode) {
+                screen.currentMode = mode;
+            }
+            screen.overscanCompensation = UIScreenOverscanCompensationNone;
+            
+            _externalWindow.hidden = YES;
+            _externalWindow = [[UIWindow alloc] initWithFrame:screen.bounds];
+            _externalWindow.screen = screen;
+            _externalWindow.rootViewController = [[UIViewController alloc] init];
+            _externalWindow.rootViewController.view.backgroundColor = [UIColor blackColor];
+            
+            // Don't make this the key window, or the StreamView would lose keyboard input
+            _externalWindow.hidden = NO;
+        }
+        
+        _externalWindow.frame = screen.bounds;
+        _renderView.frame = _externalWindow.bounds;
+        [_externalWindow.rootViewController.view addSubview:_renderView];
+        
+        if (_externalLabel == nil) {
+            _externalLabel = [[UILabel alloc] init];
+            _externalLabel.textColor = [UIColor darkGrayColor];
+            [self.view addSubview:_externalLabel];
+        }
+        _externalLabel.text = [NSString stringWithFormat:@"External display %.0fx%.0f, max %ld Hz / Stream %dx%d, %d FPS",
+                               screen.currentMode.size.width, screen.currentMode.size.height, (long)screen.maximumFramesPerSecond,
+                               self.streamConfig.width, self.streamConfig.height, self.streamConfig.frameRate];
+        [_externalLabel sizeToFit];
+        _externalLabel.center = CGPointMake(self.view.bounds.size.width / 2, self.view.bounds.size.height * 0.95);
+        _externalLabel.hidden = NO;
+    }
+    
+    [_streamMan renderViewResized];
+}
+#endif
 
 #if TARGET_OS_TV
 - (void)controllerPauseButtonPressed:(id)sender { }
@@ -112,6 +183,11 @@
     _streamView = [[StreamView alloc] initWithFrame:self.view.frame];
     [_streamView setupStreamView:_controllerSupport interactionDelegate:self config:self.streamConfig];
     
+    // The video has its own view, so it can move to an external display without the StreamView
+    _renderView = [[UIView alloc] initWithFrame:_streamView.bounds];
+    [_renderView setUserInteractionEnabled:NO];
+    [_streamView insertSubview:_renderView atIndex:0];
+    
 #if TARGET_OS_TV
     if (!_menuTapGestureRecognizer || !_menuDoubleTapGestureRecognizer || !_playPauseTapGestureRecognizer) {
         _menuTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(controllerPauseButtonPressed:)];
@@ -154,7 +230,7 @@
     _tipLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height * 0.9);
     
     _streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
-                                            renderView:_streamView
+                                            renderView:_renderView
                                    connectionCallbacks:self];
     NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
     [opQueue addOperation:_streamMan];
@@ -173,6 +249,24 @@
                                              selector: @selector(applicationDidEnterBackground:)
                                                  name: UIApplicationDidEnterBackgroundNotification
                                                object: nil];
+
+#if !TARGET_OS_TV
+    for (NSNotificationName name in @[UIScreenDidConnectNotification, UIScreenDidDisconnectNotification, UIScreenModeDidChangeNotification]) {
+        [[NSNotificationCenter defaultCenter] addObserver: self
+                                                 selector: @selector(updateExternalDisplay)
+                                                     name: name
+                                                   object: nil];
+    }
+    
+    // The level isn't known right after enabling monitoring, so enable it before we're connected
+    [UIDevice currentDevice].batteryMonitoringEnabled = YES;
+    for (NSNotificationName name in @[UIDeviceBatteryLevelDidChangeNotification, UIDeviceBatteryStateDidChangeNotification]) {
+        [[NSNotificationCenter defaultCenter] addObserver: self
+                                                 selector: @selector(sendBatteryStatus)
+                                                     name: name
+                                                   object: nil];
+    }
+#endif
 
 #if 0
     // FIXME: This doesn't work reliably on iPad for some reason. Showing and hiding the keyboard
@@ -230,6 +324,10 @@
         [_batteryTimer invalidate];
         _batteryTimer = nil;
         [[NSNotificationCenter defaultCenter] removeObserver:self];
+#if !TARGET_OS_TV
+        _externalWindow.hidden = YES;
+        _externalWindow = nil;
+#endif
     }
 }
 
@@ -395,7 +493,6 @@
         }
         
 #if !TARGET_OS_TV
-        [UIDevice currentDevice].batteryMonitoringEnabled = YES;
         [self sendBatteryStatus];
         self->_batteryTimer = [NSTimer scheduledTimerWithTimeInterval:60.0f
                                                                target:self

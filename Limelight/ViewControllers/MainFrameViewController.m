@@ -617,17 +617,35 @@ static BOOL pendingHostSwitch;
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* streamSettings = [dataMan getSettings];
     
+    UIScreen* streamScreen = [UIScreen mainScreen];
+#if !TARGET_OS_TV
+    UIScreen* externalScreen = [StreamFrameViewController externalScreen];
+    if (externalScreen != nil) {
+        streamScreen = externalScreen;
+    }
+#endif
+    
     _streamConfig.frameRate = [streamSettings.framerate intValue];
     if (@available(iOS 10.3, *)) {
         // Don't stream more FPS than the display can show
-        if (_streamConfig.frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
-            _streamConfig.frameRate = (int)[UIScreen mainScreen].maximumFramesPerSecond;
+        if (_streamConfig.frameRate > streamScreen.maximumFramesPerSecond) {
+            _streamConfig.frameRate = (int)streamScreen.maximumFramesPerSecond;
             Log(LOG_W, @"Clamping FPS to maximum refresh rate: %d", _streamConfig.frameRate);
         }
     }
     
     _streamConfig.height = [streamSettings.height intValue];
     _streamConfig.width = [streamSettings.width intValue];
+#if !TARGET_OS_TV
+    // Stream at the native resolution of the external display if one is connected
+    if (externalScreen != nil) {
+        CGSize externalSize = [StreamFrameViewController modeForExternalScreen:externalScreen].size;
+        if (externalSize.width > 0 && externalSize.height > 0) {
+            _streamConfig.width = (int)externalSize.width;
+            _streamConfig.height = (int)externalSize.height;
+        }
+    }
+#endif
 #if TARGET_OS_TV
     // Don't allow streaming 4K on the Apple TV HD
     struct utsname systemInfo;

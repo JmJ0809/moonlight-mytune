@@ -15,6 +15,8 @@
 
 - (void) stopStream;
 
+- (void) renderViewResized;
+
 - (NSString*) getStatsOverlayText;
 
 @end
