@@ -19,7 +19,7 @@
 
 @property (weak, nonatomic) IBOutlet UIBarButtonItem *settingsButton;
 #if !TARGET_OS_TV
-@property (weak, nonatomic) IBOutlet UIBarButtonItem *upButton;
+@property (strong, nonatomic) IBOutlet UIBarButtonItem *upButton;
 #endif
 
 // Asks the main frame to start streaming from the other paired PC once the stream view closes

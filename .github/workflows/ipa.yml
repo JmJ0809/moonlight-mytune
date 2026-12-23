@@ -38,10 +38,10 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Moonlight.app Payload/
-          zip -qry Moonlight-unsigned.ipa Payload
+          zip -qry Moonlight-v${{ github.run_number }}.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Moonlight-unsigned-ipa-${{ matrix.os }}
-          path: Moonlight-unsigned.ipa
+          name: Moonlight-v${{ github.run_number }}-${{ matrix.os }}
+          path: Moonlight-v${{ github.run_number }}.ipa
