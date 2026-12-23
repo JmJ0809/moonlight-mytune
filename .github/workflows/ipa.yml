@@ -13,7 +13,7 @@ permissions:
 jobs:
   ipa:
     name: Build unsigned IPA
-    runs-on: macos-latest
+    runs-on: macos-26  # The iOS 27 SDK (Xcode 27) refuses to launch apps without the scene lifecycle
 
     steps:
       - name: Checkout
