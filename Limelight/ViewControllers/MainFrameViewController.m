@@ -951,6 +951,10 @@ static BOOL pendingHostSwitch;
     [_settingsButton setTarget:self.revealViewController];
     [_settingsButton setAction:@selector(revealToggle:)];
     
+    // Quits the running apps on all PCs, since switching between PCs leaves them running
+    UIBarButtonItem* quitAllButton = [[UIBarButtonItem alloc] initWithTitle:@"Quit All" style:UIBarButtonItemStylePlain target:self action:@selector(quitAllHosts)];
+    self.navigationItem.leftBarButtonItems = @[_settingsButton, quitAllButton];
+    
     // Set the host name button action. When it's tapped, it'll show the host selection view.
     [_upButton setTarget:self];
     [_upButton setAction:@selector(showHostSelectionView)];
@@ -1097,6 +1101,83 @@ static BOOL pendingHostSwitch;
         }
     }
 }
+
+#if !TARGET_OS_TV
+- (void)quitAllHosts {
+    NSMutableArray<TemporaryHost*>* hosts = [[NSMutableArray alloc] init];
+    @synchronized(hostList) {
+        for (TemporaryHost* host in hostList) {
+            if (host.pairState == PairStatePaired && host.state != StateOffline) {
+                [hosts addObject:host];
+            }
+        }
+    }
+    
+    [self showLoadingFrame:^{
+        dispatch_group_t group = dispatch_group_create();
+        NSMutableArray<NSString*>* failedHosts = [[NSMutableArray alloc] init];
+        
+        for (TemporaryHost* host in hosts) {
+            dispatch_group_async(group, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                if (![self quitRunningAppOnHost:host]) {
+                    @synchronized(failedHosts) {
+                        [failedHosts addObject:host.name];
+                    }
+                }
+            });
+        }
+        
+        dispatch_group_notify(group, dispatch_get_main_queue(), ^{
+            if (self->_selectedHost != nil) {
+                [self updateAppsForHost:self->_selectedHost];
+            }
+            [self hideLoadingFrame:^{
+                if (failedHosts.count > 0) {
+                    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Quitting App Failed"
+                                                                                   message:[failedHosts componentsJoinedByString:@"\n"]
+                                                                            preferredStyle:UIAlertControllerStyleAlert];
+                    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+                }
+            }];
+        });
+    }];
+}
+
+// Returns NO if an app is still running on the host. Must not be called on the main thread.
+- (BOOL)quitRunningAppOnHost:(TemporaryHost*)host {
+    HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
+    
+    [_discMan pauseDiscoveryForHost:host];
+    
+    // Our cached state may be outdated, so ask the host whether anything is running
+    ServerInfoResponse* serverInfoResp = [self fetchServerInfo:hMan];
+    if ([serverInfoResp isStatusOk] && [[serverInfoResp getStringTag:@"state"] hasSuffix:@"_SERVER_BUSY"]) {
+        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:[[HttpResponse alloc] init] withUrlRequest:[hMan newQuitAppRequest]]];
+        serverInfoResp = [self fetchServerInfo:hMan];
+    }
+    
+    BOOL stillRunning;
+    if ([serverInfoResp isStatusOk]) {
+        [serverInfoResp populateHost:host];
+        stillRunning = [[serverInfoResp getStringTag:@"state"] hasSuffix:@"_SERVER_BUSY"];
+    }
+    else {
+        // Unreachable, so go by what we last knew
+        stillRunning = [self findRunningApp:host] != nil;
+    }
+    
+    [_discMan resumeDiscoveryForHost:host];
+    return !stillRunning;
+}
+
+- (ServerInfoResponse*)fetchServerInfo:(HttpManager*)hMan {
+    ServerInfoResponse* serverInfoResp = [[ServerInfoResponse alloc] init];
+    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+                                                        fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
+    return serverInfoResp;
+}
+#endif
 
 -(void)handlePendingHostSwitch
 {

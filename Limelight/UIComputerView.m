@@ -34,7 +34,7 @@ static const int LABEL_DY = 20;
     self.frame = CGRectMake(0, 0, 400, 400);
 #else
     if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
-        self.frame = CGRectMake(0, 0, 200, 200);
+        self.frame = CGRectMake(0, 0, 120, 120);
     } else {
         self.frame = CGRectMake(0, 0, 100, 100);
     }
